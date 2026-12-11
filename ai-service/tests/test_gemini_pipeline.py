@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 import controllers.complaint_controller as complaint_controller
@@ -103,7 +105,7 @@ async def test_text_classification_follows_exhausted_image_analysis(monkeypatch)
     result = await controller.process(
         complaint_id="CIV-TEST",
         description="A pothole on the road",
-        image=None,
+        image=SimpleNamespace(content_type="image/jpeg"),
         latitude=None,
         longitude=None,
         timestamp=None,

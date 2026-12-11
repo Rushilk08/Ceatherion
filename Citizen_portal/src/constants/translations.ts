@@ -29,6 +29,8 @@ export interface TranslationStrings {
     captureTitle: string;
     captureSub: string;
     openCamera: string;
+    analyzingPhoto: string;
+    imageAnalysisFailed: string;
     categoryLabel: string;
     describeLabel: string;
     describePlaceholder: string;
@@ -122,6 +124,8 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       captureSub:
         'CivicAI automatically suggests category, routing department, and checks completeness.',
       openCamera: 'Open Camera',
+      analyzingPhoto: 'Analyzing photo and drafting a complaint...',
+      imageAnalysisFailed: 'Unable to analyze this photo. Please describe the issue manually.',
       categoryLabel: 'Grievance Category',
       describeLabel: 'Describe the Problem',
       describePlaceholder:
@@ -214,6 +218,8 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       captureSub:
         'CivicAI श्रेणी, विभाग और विवरण की पूर्णता की जांच करने में मदद करता है।',
       openCamera: 'कैमरा खोलें',
+      analyzingPhoto: 'फ़ोटो का विश्लेषण कर शिकायत का विवरण तैयार किया जा रहा है...',
+      imageAnalysisFailed: 'फ़ोटो का विश्लेषण नहीं हो सका। कृपया समस्या का विवरण स्वयं लिखें।',
       categoryLabel: 'शिकायत श्रेणी',
       describeLabel: 'समस्या का विवरण लिखें',
       describePlaceholder:
@@ -306,6 +312,8 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       captureSub:
         'CivicAI योग्य विभाग, वर्गवारी आणि माहितीची पूर्णता तपासते.',
       openCamera: 'कॅमेरा उघडा',
+      analyzingPhoto: 'फोटोचे विश्लेषण करून तक्रारीचे वर्णन तयार होत आहे...',
+      imageAnalysisFailed: 'फोटोचे विश्लेषण करता आले नाही. कृपया समस्येचे वर्णन स्वतः लिहा.',
       categoryLabel: 'तक्रारीचा प्रकार',
       describeLabel: 'समस्येचे वर्णन करा',
       describePlaceholder:
@@ -398,6 +406,8 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       captureSub:
         'CivicAI தானாகவே பிரிவு, துறை மற்றும் விவரங்களை சரிபார்க்கிறது.',
       openCamera: 'கேமரா திறக்கவும்',
+      analyzingPhoto: 'புகைப்படத்தை ஆய்வு செய்து புகார் விவரத்தை உருவாக்குகிறது...',
+      imageAnalysisFailed: 'புகைப்படத்தை ஆய்வு செய்ய முடியவில்லை. சிக்கலை நீங்களே விவரிக்கவும்.',
       categoryLabel: 'புகார் பிரிவு',
       describeLabel: 'பிரச்சனையை விவரிக்கவும்',
       describePlaceholder:
@@ -490,6 +500,8 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       captureSub:
         'CivicAI ಸ್ವಯಂಚಾಲಿತವಾಗಿ ವಿಭಾಗ, ಇಲಾಖೆ ಮತ್ತು ವಿವರಗಳ ಪೂರ್ಣತೆಯನ್ನು ಪರಿಶೀಲಿಸುತ್ತದೆ.',
       openCamera: 'ಕ್ಯಾಮೆರಾ ತೆರೆಯಿರಿ',
+      analyzingPhoto: 'ಫೋಟೋವನ್ನು ವಿಶ್ಲೇಷಿಸಿ ದೂರಿನ ವಿವರಣೆಯನ್ನು ರಚಿಸಲಾಗುತ್ತಿದೆ...',
+      imageAnalysisFailed: 'ಫೋಟೋವನ್ನು ವಿಶ್ಲೇಷಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಸಮಸ್ಯೆಯನ್ನು ನೀವೇ ವಿವರಿಸಿ.',
       categoryLabel: 'ದೂರು ವಿಭಾಗ',
       describeLabel: 'ಸಮಸ್ಯೆಯನ್ನು ವಿವರಿಸಿ',
       describePlaceholder:

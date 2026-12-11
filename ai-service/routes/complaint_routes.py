@@ -46,7 +46,11 @@ async def process_complaint(
 async def analyze_image(image: UploadFile = File(...), description: str = Form("")):
     settings = get_settings()
     data, _ = await validate_upload(image, settings.max_image_size_mb)
-    result = await GeminiService().analyze_image(data, description)
+    result = await GeminiService().analyze_image(
+        data,
+        description,
+        image.content_type or "image/jpeg",
+    )
     return result.model_dump()
 
 

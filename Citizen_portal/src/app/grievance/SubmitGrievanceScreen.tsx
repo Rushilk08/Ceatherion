@@ -29,6 +29,7 @@ import { ScreenHeader } from '../../components/common/ScreenHeader';
 import { CivicInput } from '../../components/forms/CivicInput';
 import { useCivicStore } from '../../hooks/useCivicStore';
 import { fetchCurrentGpsLocation, GpsResult } from '../../services/locationService';
+import { summarizeComplaintImage } from '../../services/imageSummaryService';
 
 interface SubmitGrievanceScreenProps {
   onBack: () => void;
@@ -46,6 +47,8 @@ export function SubmitGrievanceScreen({
   const [aiHelpVisible, setAiHelpVisible] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>('detecting');
   const [gpsCoords, setGpsCoords] = useState<string | null>(null);
+  const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
+  const [photoAnalysisError, setPhotoAnalysisError] = useState<string | undefined>();
 
   const applyGpsResult = useCallback(
     (res: GpsResult) => {
@@ -99,10 +102,30 @@ export function SubmitGrievanceScreen({
         allowsEditing: false,
       });
       if (!result.canceled && result.assets.length > 0) {
+        const asset = result.assets[0];
         setDraft((prev) => ({
           ...prev,
-          photos: [...prev.photos, result.assets[0].uri],
+          photos: [...prev.photos, asset.uri],
         }));
+        setAnalyzingPhoto(true);
+        setPhotoAnalysisError(undefined);
+        try {
+          const summary = await summarizeComplaintImage(asset);
+          setDraft((prev) => ({
+            ...prev,
+            description: prev.description.trim()
+              ? `${prev.description.trim()}\n\n${summary}`
+              : summary,
+          }));
+        } catch (error) {
+          setPhotoAnalysisError(
+            error instanceof Error
+              ? error.message
+              : t.grievance.imageAnalysisFailed
+          );
+        } finally {
+          setAnalyzingPhoto(false);
+        }
       }
     } catch {
       Alert.alert(
@@ -203,12 +226,28 @@ export function SubmitGrievanceScreen({
             <View style={styles.captureBtnRow}>
               <Pressable
                 onPress={handleOpenCamera}
-                style={({ pressed }) => [styles.cameraPill, pressed && styles.pressed]}
+                disabled={analyzingPhoto}
+                style={({ pressed }) => [
+                  styles.cameraPill,
+                  pressed && styles.pressed,
+                  analyzingPhoto && styles.cameraPillDisabled,
+                ]}
               >
                 <Camera size={14} color={COLORS.onIceBlue} strokeWidth={2.2} />
                 <Text style={styles.cameraPillText}>{t.grievance.openCamera}</Text>
               </Pressable>
+              {analyzingPhoto ? (
+                <View style={styles.photoAnalysisStatus}>
+                  <ActivityIndicator size="small" color={COLORS.iceBlue} />
+                  <Text style={styles.photoAnalysisText}>
+                    {t.grievance.analyzingPhoto}
+                  </Text>
+                </View>
+              ) : null}
             </View>
+            {photoAnalysisError ? (
+              <Text style={styles.photoAnalysisError}>{photoAnalysisError}</Text>
+            ) : null}
 
             {draft.photos.length > 0 ? (
               <ScrollView
@@ -433,6 +472,23 @@ const styles = StyleSheet.create({
   cameraPillText: {
     ...TYPOGRAPHY.labelSm,
     color: COLORS.onIceBlue,
+  },
+  cameraPillDisabled: {
+    opacity: 0.55,
+  },
+  photoAnalysisStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+  },
+  photoAnalysisText: {
+    ...TYPOGRAPHY.bodySm,
+    color: COLORS.darkOnSurfaceVariant,
+  },
+  photoAnalysisError: {
+    ...TYPOGRAPHY.bodySm,
+    color: COLORS.iceBlue,
+    textAlign: 'center',
   },
   thumbRow: {
     gap: SPACING.sm,

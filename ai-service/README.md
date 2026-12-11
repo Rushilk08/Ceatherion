@@ -46,6 +46,7 @@ curl.exe -X POST "http://localhost:5001/api/ai/process-complaint" ^
 ```
 
 The result contains image hashes, AI analysis, duplicate assessment, priority, verification, and routing status. The service never claims a mock response is a live AI result.
+Images classified as `HIGH_RISK` are blocked from forwarding to the main backend. `REVIEW_REQUIRED` images are not automatically blocked and remain subject to review.
 
 ## Main backend integration
 
