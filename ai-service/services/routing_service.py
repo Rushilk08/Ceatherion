@@ -8,6 +8,17 @@ from config.settings import get_settings
 
 class RoutingService:
     async def route(self, payload: dict) -> dict:
+        image_authenticity = payload.get("image_authenticity")
+        if (
+            isinstance(image_authenticity, dict)
+            and image_authenticity.get("risk_level") == "HIGH_RISK"
+        ):
+            return {
+                "routed": False,
+                "status": "SUBMISSION_BLOCKED",
+                "reason": "Image authenticity was classified as HIGH_RISK.",
+            }
+
         settings = get_settings()
         url = settings.main_backend_url.rstrip("/") + settings.main_backend_ai_endpoint
         headers = {"Idempotency-Key": f"civicai-{payload['complaint_id']}-{uuid.uuid4()}"}

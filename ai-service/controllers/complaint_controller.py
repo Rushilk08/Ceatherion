@@ -41,7 +41,11 @@ class ComplaintController:
         sha256 = sha256_bytes(data)
         phash = perceptual_hash(data)
 
-        gemini = await self.gemini.analyze_image(data, description)
+        gemini = await self.gemini.analyze_image(
+            data,
+            description,
+            image.content_type or "image/jpeg",
+        )
         image_analysis = gemini.image_analysis
 
         preliminary_category = (
@@ -117,11 +121,24 @@ class ComplaintController:
             "verification": verification.model_dump(),
         }
         routing = await self.router.route(payload)
+        submission_blocked = routing["status"] == "SUBMISSION_BLOCKED"
+        if submission_blocked:
+            processing_status = "BLOCKED"
+        elif gemini.success and classification.success:
+            processing_status = "COMPLETED"
+        elif not gemini.success and not classification.success:
+            processing_status = "AI_PROCESSING_FAILED"
+        else:
+            processing_status = "PARTIAL"
         return {
             "success": routing["routed"],
             "complaint_id": complaint_id,
-            "processing_status": "COMPLETED" if gemini.success and classification.success else "AI_PROCESSING_FAILED" if not gemini.success and not classification.success else "PARTIAL",
-            "status": routing["status"] if routing["status"] == "ROUTING_PENDING" else verification.verification_status,
+            "processing_status": processing_status,
+            "status": (
+                routing["status"]
+                if submission_blocked or routing["status"] == "ROUTING_PENDING"
+                else verification.verification_status
+            ),
             "image": {
                 "sha256": sha256,
                 "phash": phash,
@@ -133,5 +150,5 @@ class ComplaintController:
             "duplicate_assessment": duplicate.model_dump(),
             "verification": verification.model_dump(),
             "routing": routing,
-            "payload_sent": payload,
+            "payload_sent": None if submission_blocked else payload,
         }

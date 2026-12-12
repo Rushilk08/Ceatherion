@@ -48,7 +48,10 @@ export interface GrievanceDraft {
   description: string;
   location: string;
   ward: string;
+  latitude?: number;
+  longitude?: number;
   photos: string[];
+  photoBase64?: string;
 }
 
 export interface CompletenessCheckItem {

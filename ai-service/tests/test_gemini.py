@@ -30,15 +30,97 @@ async def test_gemini_text_classification_mock_is_explicit(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_gemini_image_prompt_checks_for_synthetic_or_manipulated_visuals(monkeypatch):
+    captured_contents = []
+
+    class FakeModels:
+        async def generate_content(self, *, model, contents, **kwargs):
+            captured_contents.extend(contents)
+            return SimpleNamespace(
+                text=(
+                    '{"detected_objects":[],"visual_issue":"Unclear image",'
+                    '"issue_category":"Other Civic Issues","description":"Unclear image",'
+                    '"severity_indicators":[],"image_relevant":false,'
+                    '"description_consistent":false,"authenticity_risk":"REVIEW_REQUIRED",'
+                    '"needs_human_review":true,"limitations":[]}'
+                )
+            )
+
+    class FakeClient:
+        def __init__(self, *, api_key):
+            self.aio = SimpleNamespace(models=FakeModels(), aclose=self.close)
+
+        async def close(self):
+            return None
+
+    settings = SimpleNamespace(
+        gemini_api_key="test-key",
+        gemini_model="gemini-2.5-flash",
+        gemini_fallback_models=[],
+        gemini_retry_attempts=1,
+        gemini_retry_backoff_seconds=0,
+    )
+    monkeypatch.setattr("services.gemini_service.get_settings", lambda: settings)
+    monkeypatch.setattr("google.genai.Client", FakeClient)
+
+    result = await GeminiService().analyze_image(b"image-bytes", "A reported issue")
+
+    prompt = captured_contents[1]
+    assert "AI-generated or digitally manipulated" in prompt
+    assert "missing EXIF" in prompt
+    assert "citizen's problem-description field" in prompt
+    assert result.image_analysis.authenticity_risk == "REVIEW_REQUIRED"
+
+
+@pytest.mark.asyncio
+async def test_analyze_image_endpoint_passes_uploaded_mime_type(monkeypatch):
+    import routes.complaint_routes as complaint_routes
+
+    received = {}
+
+    class FakeGeminiService:
+        async def analyze_image(self, image_bytes, description, mime_type):
+            received["image_bytes"] = image_bytes
+            received["description"] = description
+            received["mime_type"] = mime_type
+            return SimpleNamespace(model_dump=lambda: {"success": True})
+
+    async def fake_validate_upload(image, max_size):
+        return b"uploaded-image", {}
+
+    monkeypatch.setattr(
+        complaint_routes,
+        "get_settings",
+        lambda: SimpleNamespace(max_image_size_mb=10),
+    )
+    monkeypatch.setattr(complaint_routes, "validate_upload", fake_validate_upload)
+    monkeypatch.setattr(complaint_routes, "GeminiService", FakeGeminiService)
+
+    response = await complaint_routes.analyze_image(
+        image=SimpleNamespace(content_type="image/png"),
+        description="",
+    )
+
+    assert response == {"success": True}
+    assert received == {
+        "image_bytes": b"uploaded-image",
+        "description": "",
+        "mime_type": "image/png",
+    }
+
+
+@pytest.mark.asyncio
 async def test_gemini_retries_503_before_accepting_primary_model(monkeypatch):
     from google.genai import errors
 
     delays = []
     calls = []
+    image_prompts = []
 
     class FakeModels:
         async def generate_content(self, *, model, **kwargs):
             calls.append(model)
+            image_prompts.append(kwargs["contents"][1])
             if len(calls) <= 2:
                 raise errors.ServerError(
                     code=503,
@@ -84,6 +166,9 @@ async def test_gemini_retries_503_before_accepting_primary_model(monkeypatch):
     result = await GeminiService().analyze_image(b"image-bytes", "Pothole")
 
     assert result.success is True
+    assert result.image_analysis.description == "Pothole on road"
+    assert "concise, useful report sentence based only on visible image details" in image_prompts[-1]
+    assert "Do not use generic text, copy the citizen description" in image_prompts[-1]
     assert calls == ["gemini-2.5-flash"] * 3
     assert delays == [2, 4]
 

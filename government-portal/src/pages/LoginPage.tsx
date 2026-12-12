@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import { Globe, Landmark, Lock, Mail, ShieldCheck, UserCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LANGUAGE_OPTIONS, useLanguage } from '../context/LanguageContext';
@@ -33,7 +34,13 @@ export const LoginPage: React.FC = () => {
       await login(email, password);
       navigate('/dashboard', { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed.');
+      setError(
+        axios.isAxiosError(err) && err.response?.status === 500
+          ? 'The sign-in service encountered a server error. Check the backend logs and verify DATABASE_URL in backend/.env.'
+          : err instanceof Error
+            ? err.message
+            : 'Authentication failed.'
+      );
     } finally {
       setSubmitting(false);
     }

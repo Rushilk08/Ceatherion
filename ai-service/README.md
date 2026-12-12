@@ -12,7 +12,7 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Configure `GEMINI_API_KEY` in `.env`. Gemini handles both image analysis and complaint text classification. The configured primary and fallback models are retried on Gemini 503 `UNAVAILABLE` responses with exponential backoff. Without a provider key, the service uses clearly labeled deterministic/mock responses.
+Configure `GEMINI_API_KEY` in `.env`. Gemini handles both image analysis and complaint text classification. The configured primary and fallback models are retried on Gemini 503 `UNAVAILABLE` responses with exponential backoff. Without a provider key, the service uses clearly labeled deterministic/mock responses; mock mode cannot generate an image-based description, so the Citizen Portal asks the user to describe the issue manually.
 
 ## Run
 
@@ -46,6 +46,7 @@ curl.exe -X POST "http://localhost:5001/api/ai/process-complaint" ^
 ```
 
 The result contains image hashes, AI analysis, duplicate assessment, priority, verification, and routing status. The service never claims a mock response is a live AI result.
+Images classified as `HIGH_RISK` are blocked from forwarding to the main backend. `REVIEW_REQUIRED` images are not automatically blocked and remain subject to review.
 
 ## Main backend integration
 

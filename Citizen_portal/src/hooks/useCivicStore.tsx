@@ -100,6 +100,24 @@ export function CivicProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // Poll backend periodically when signed in so officer updates & completion notifications appear live
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const timer = setInterval(async () => {
+      try {
+        const [latestComplaints, latestNotifs] = await Promise.all([
+          complaintService.loadComplaints(),
+          notificationService.loadNotifications(),
+        ]);
+        setComplaints(latestComplaints);
+        setNotifications(latestNotifs);
+      } catch {
+        // ignore background poll errors
+      }
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [isAuthenticated]);
+
   const resetDraft = useCallback(() => {
     setDraft({
       ...initialDraft,
@@ -113,6 +131,17 @@ export function CivicProvider({ children }: { children: React.ReactNode }) {
     if (res.success && res.profile) {
       setProfile(res.profile);
       setIsAuthenticated(true);
+      const [userComplaints, userNotifications] = await Promise.all([
+        complaintService.loadComplaints(),
+        notificationService.loadNotifications(),
+      ]);
+      setComplaints(userComplaints);
+      setNotifications(userNotifications);
+      setDraft({
+        ...initialDraft,
+        location: res.profile.primaryAddress || 'Main Street, Sector 14',
+        ward: res.profile.ward || 'Downtown',
+      });
       return { success: true };
     }
     return { success: false, error: res.error || 'Unable to sign in.' };
@@ -141,6 +170,18 @@ export function CivicProvider({ children }: { children: React.ReactNode }) {
       if (res.success && res.profile) {
         setProfile(res.profile);
         setIsAuthenticated(true);
+        // Fresh account starts with zero complaints and notifications
+        await Promise.all([
+          complaintService.saveComplaints([]),
+          notificationService.saveNotifications([]),
+        ]);
+        setComplaints([]);
+        setNotifications([]);
+        setDraft({
+          ...initialDraft,
+          location: res.profile.primaryAddress || 'Main Street, Sector 14',
+          ward: res.profile.ward || 'Downtown',
+        });
         return { success: true };
       }
       return { success: false, error: res.error || 'Registration failed.' };
@@ -150,6 +191,8 @@ export function CivicProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     await authService.signOut();
+    setComplaints([]);
+    setNotifications([]);
     setIsAuthenticated(false);
   }, []);
 

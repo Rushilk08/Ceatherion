@@ -18,8 +18,18 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const demoFallbackEnabled =
+    import.meta.env.MODE === 'test' ||
+    import.meta.env.VITE_ENABLE_DEMO_FALLBACK !== 'false';
+
   const [user, setUser] = useState<AuthUser | null>(() => {
     try {
+      const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+      if (!demoFallbackEnabled && (!token || token.startsWith('demo-jwt-'))) {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        localStorage.removeItem(USER_STORAGE_KEY);
+        return null;
+      }
       const saved = localStorage.getItem(USER_STORAGE_KEY);
       if (saved) return JSON.parse(saved) as AuthUser;
     } catch {

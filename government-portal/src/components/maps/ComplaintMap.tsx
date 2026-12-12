@@ -47,10 +47,18 @@ export const ComplaintMap: React.FC<ComplaintMapProps> = ({
   heatmapMode = false,
   onSelectComplaint,
 }) => {
+  const validComplaints = complaints.filter(
+    (c) => Number.isFinite(c.latitude) && Number.isFinite(c.longitude)
+  );
   const center: [number, number] =
-    complaints.length === 1
-      ? [complaints[0].latitude, complaints[0].longitude]
-      : [12.3135, 76.641];
+    validComplaints.length === 1
+      ? [validComplaints[0].latitude, validComplaints[0].longitude]
+      : validComplaints.length > 1
+        ? [
+            validComplaints.reduce((sum, c) => sum + c.latitude, 0) / validComplaints.length,
+            validComplaints.reduce((sum, c) => sum + c.longitude, 0) / validComplaints.length,
+          ]
+        : [12.3135, 76.641];
 
   const zoom = complaints.length === 1 ? 15 : 12;
 

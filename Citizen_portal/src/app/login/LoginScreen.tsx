@@ -33,15 +33,15 @@ export function LoginScreen({
   onNavigateRegister,
 }: LoginScreenProps) {
   const { signIn } = useCivicStore();
-  const [identifier, setIdentifier] = useState('+91 98765 43210');
-  const [password, setPassword] = useState('Password123');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [idError, setIdError] = useState<string | undefined>();
   const [passwordError, setPasswordError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | undefined>();
   const [submitting, setSubmitting] = useState(false);
 
   const [forgotVisible, setForgotVisible] = useState(false);
-  const [resetContact, setResetContact] = useState('+91 98765 43210');
+  const [resetContact, setResetContact] = useState('');
   const [resetSent, setResetSent] = useState(false);
 
   const handleSignIn = async () => {

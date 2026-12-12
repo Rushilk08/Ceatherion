@@ -26,16 +26,13 @@ A React Native (Expo + TypeScript) mobile application for reporting civic grieva
 ## Setup & Execution
 
 ```bash
-# 1. Open the Citizen Portal project
-cd Citizen_portal
-
-# 2. Install dependencies
+# 1. Install dependencies
 npm install
 
-# 3. Typecheck
+# 2. Typecheck
 npx tsc --noEmit
 
-# 4. Start Expo development server
+# 3. Start Expo development server
 npx expo start
 ```
 
