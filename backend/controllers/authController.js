@@ -79,14 +79,15 @@ function formatUserResponse(userRecord) {
 
 async function login(req, res, next) {
   try {
-    const { email, password } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
+    const identifier = req.body.identifier || req.body.email;
+    const { password } = req.body;
+    if (!identifier || !password) {
+      return res.status(400).json({ error: 'Email/phone and password are required' });
     }
 
-    const userRecord = await userModel.findByEmail(email);
+    const userRecord = await userModel.findByIdentifier(identifier);
     if (!userRecord || !userRecord.is_active) {
-      return res.status(401).json({ error: 'Invalid email or password' });
+      return res.status(401).json({ error: 'Invalid email/phone or password' });
     }
 
     const valid = await bcrypt.compare(password, userRecord.password_hash);

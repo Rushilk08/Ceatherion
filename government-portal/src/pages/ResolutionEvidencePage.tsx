@@ -47,7 +47,7 @@ export const ResolutionEvidencePage: React.FC = () => {
       setSelectedId(nextId);
       if (comp) {
         setBeforeImage(
-          comp.evidence?.beforeImageUrl || comp.citizenPhotos[0] || DEMO_PHOTOS.potholeBefore
+          comp.citizenPhotos[0] || comp.evidence?.beforeImageUrl || DEMO_PHOTOS.potholeBefore
         );
         setAfterImage(comp.evidence?.afterImageUrl || '');
         setDescription(comp.evidence?.resolutionDescription || '');
@@ -57,6 +57,17 @@ export const ResolutionEvidencePage: React.FC = () => {
       }
     }
   }, [complaints, selectedId, searchParams]);
+
+  // Keep Before Repair Photo synced with the citizen's uploaded photo when complaint data loads
+  React.useEffect(() => {
+    if (!rawSelected) return;
+    const citizenPhoto = rawSelected.citizenPhotos[0];
+    if (citizenPhoto) {
+      setBeforeImage(citizenPhoto);
+    } else if (rawSelected.evidence?.beforeImageUrl) {
+      setBeforeImage(rawSelected.evidence.beforeImageUrl);
+    }
+  }, [rawSelected?.id, rawSelected?.citizenPhotos?.[0]]);
 
   const [supportingDocName, setSupportingDocName] = useState<string>(
     selectedComplaint?.evidence?.supportingDocName || ''
@@ -71,7 +82,7 @@ export const ResolutionEvidencePage: React.FC = () => {
     const comp = complaints.find((c) => c.id === id);
     if (comp) {
       setBeforeImage(
-        comp.evidence?.beforeImageUrl || comp.citizenPhotos[0] || DEMO_PHOTOS.potholeBefore
+        comp.citizenPhotos[0] || comp.evidence?.beforeImageUrl || DEMO_PHOTOS.potholeBefore
       );
       setAfterImage(comp.evidence?.afterImageUrl || '');
       setDescription(comp.evidence?.resolutionDescription || '');

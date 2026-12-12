@@ -1,7 +1,14 @@
 import * as Location from 'expo-location';
 
 export type GpsResult =
-  | { status: 'locked'; location: string; ward: string; coords: string }
+  | {
+      status: 'locked';
+      location: string;
+      ward: string;
+      coords: string;
+      latitude: number;
+      longitude: number;
+    }
   | { status: 'denied' | 'error' };
 
 export async function fetchCurrentGpsLocation(): Promise<GpsResult> {
@@ -52,6 +59,8 @@ export async function fetchCurrentGpsLocation(): Promise<GpsResult> {
       location: resolvedAddress,
       ward: resolvedArea,
       coords: coordLabel,
+      latitude,
+      longitude,
     };
   } catch {
     return { status: 'error' };

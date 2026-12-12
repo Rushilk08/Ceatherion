@@ -173,6 +173,22 @@ async function getStatusHistoryForIncident(incidentId) {
   return rows;
 }
 
+async function deleteById(complaintId, client = db) {
+  const { rows } = await client.query(
+    'DELETE FROM complaints WHERE id = $1 RETURNING id, incident_id, complaint_code',
+    [complaintId]
+  );
+  return rows[0] || null;
+}
+
+async function countByIncidentId(incidentId, client = db) {
+  const { rows } = await client.query(
+    'SELECT COUNT(*)::int AS count FROM complaints WHERE incident_id = $1',
+    [incidentId]
+  );
+  return rows[0]?.count || 0;
+}
+
 module.exports = {
   createComplaint,
   findByExactSha256,
@@ -184,4 +200,6 @@ module.exports = {
   syncStatusForIncident,
   addStatusHistory,
   getStatusHistoryForIncident,
+  deleteById,
+  countByIncidentId,
 };

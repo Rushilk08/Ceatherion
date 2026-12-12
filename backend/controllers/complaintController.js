@@ -1,8 +1,13 @@
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const db = require('../config/db');
+const { uploadDir } = require('../middleware/upload');
 const { COMPLAINT_STATUS, INCIDENT_STATUS } = require('../config/constants');
 const complaintModel = require('../models/complaintModel');
 const incidentModel = require('../models/incidentModel');
 const notificationModel = require('../models/notificationModel');
+const userModel = require('../models/userModel');
 const { analyzeComplaintWithAI } = require('../services/aiService');
 const { evaluateDuplicate } = require('../services/duplicateService');
 const { resolveDepartmentForCategory, calculateSlaDueAt } = require('../services/routingService');
@@ -13,12 +18,8 @@ const { resolveDepartmentForCategory, calculateSlaDueAt } = require('../services
  */
 async function createComplaint(req, res, next) {
   try {
-    if (!req.file) {
-      return res.status(400).json({ error: 'Complaint image file is required' });
-    }
-
-    const latitude = Number(req.body.latitude);
-    const longitude = Number(req.body.longitude);
+    const latitude = Number(req.body.latitude ?? 12.2958);
+    const longitude = Number(req.body.longitude ?? 76.6394);
     if (Number.isNaN(latitude) || Number.isNaN(longitude)) {
       return res.status(400).json({ error: 'Valid latitude and longitude are required' });
     }
@@ -31,19 +32,46 @@ async function createComplaint(req, res, next) {
     const capturedAt = req.body.capturedAt || new Date().toISOString();
     const address = req.body.address || null;
     const citizenConfirmed = req.body.confirm !== 'false';
-    const imageUrl = `/uploads/${req.file.filename}`;
+    let imageUrl = req.file ? `/uploads/${req.file.filename}` : '/uploads/no-image.png';
+    let savedFilePath = req.file ? req.file.path : null;
+
+    if (!req.file && typeof req.body.imageBase64 === 'string' && req.body.imageBase64.length > 20) {
+      const match = req.body.imageBase64.match(/^data:image\/(\w+);base64,(.+)$/s);
+      const ext = match ? (match[1] === 'png' ? '.png' : '.jpg') : '.jpg';
+      const base64Data = match ? match[2] : req.body.imageBase64;
+      const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
+      const outPath = path.join(uploadDir, filename);
+      fs.writeFileSync(outPath, Buffer.from(base64Data, 'base64'));
+      imageUrl = `/uploads/${filename}`;
+      savedFilePath = outPath;
+    }
 
     // Step 3 & 4: Hash & Classify via Member 2 AI service (with fallback)
-    const aiResult = await analyzeComplaintWithAI({
-      filePath: req.file.path,
-      originalName: req.file.originalname,
-      mimeType: req.file.mimetype,
-      latitude,
-      longitude,
-      userDescription,
-      language,
-      captureSource,
-    });
+    const aiResult = savedFilePath
+      ? await analyzeComplaintWithAI({
+          filePath: savedFilePath,
+          originalName: req.file?.originalname || path.basename(savedFilePath),
+          mimeType: req.file?.mimetype || 'image/jpeg',
+          latitude,
+          longitude,
+          userDescription,
+          language,
+          captureSource,
+        })
+      : {
+          aiAvailable: false,
+          category: req.body.category
+            ? String(req.body.category).trim().toLowerCase().replace(/[\s-]+/g, '_')
+            : 'other',
+          description: userDescription || 'Civic issue reported',
+          priority: 'medium',
+          confidence: 0.75,
+          sha256: null,
+          phash: null,
+          imageMetadata: null,
+          authenticityFlags: [],
+          rawResponse: null,
+        };
 
     // Step 5: Compare against existing complaints/incidents
     const dupResult = await evaluateDuplicate({
@@ -160,6 +188,33 @@ async function createComplaint(req, res, next) {
         },
         client
       );
+
+      // Notify department officers & admins so the Government Portal inbox updates
+      const allOfficers = await userModel.listOfficers();
+      const targetOfficers = allOfficers.filter(
+        (u) =>
+          u.role === 'admin' ||
+          !department ||
+          u.department_id === department.id ||
+          u.department_id === null
+      );
+      const notifyList = targetOfficers.length > 0 ? targetOfficers : allOfficers;
+      for (const officer of notifyList) {
+        await notificationModel.createNotification(
+          {
+            userId: officer.id,
+            incidentId: incident.id,
+            complaintId: complaint.id,
+            type: dupResult.decision === 'create_new' ? 'assignment' : 'critical',
+            title:
+              dupResult.decision === 'create_new'
+                ? `New Complaint ${incident.incident_code} (${complaint.complaint_code})`
+                : `Duplicate Report ${complaint.complaint_code} -> ${incident.incident_code}`,
+            message: `${incident.title} • Routed to ${department ? department.name : 'General'}.`,
+          },
+          client
+        );
+      }
 
       return { complaint, incident };
     });
@@ -350,10 +405,37 @@ async function analyzeComplaintDraft(req, res, next) {
   }
 }
 
+async function deleteComplaint(req, res, next) {
+  try {
+    const existing = await complaintModel.findByIdOrCode(req.params.idOrCode);
+    if (!existing) {
+      return res.status(404).json({ error: 'Complaint not found' });
+    }
+    if (req.user.role === 'citizen' && existing.citizen_id !== req.user.id) {
+      return res.status(403).json({ error: 'You can only delete your own complaints' });
+    }
+
+    await db.withTransaction(async (client) => {
+      await complaintModel.deleteById(existing.id, client);
+      if (existing.incident_id) {
+        const remaining = await complaintModel.countByIncidentId(existing.incident_id, client);
+        if (remaining === 0) {
+          await client.query('DELETE FROM incidents WHERE id = $1', [existing.incident_id]);
+        }
+      }
+    });
+
+    return res.json({ deleted: true, complaintCode: existing.complaint_code });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   analyzeComplaintDraft,
   createComplaint,
   getMyComplaints,
   getComplaintByCode,
   confirmComplaintReview,
+  deleteComplaint,
 };

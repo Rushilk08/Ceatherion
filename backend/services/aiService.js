@@ -8,7 +8,7 @@ function computeFileSha256(filePath) {
 }
 
 function getAiServiceUrl() {
-  return (process.env.AI_SERVICE_URL || 'http://localhost:5001').replace(/\/+$/, '');
+  return (process.env.AI_SERVICE_URL || 'http://127.0.0.1:5001').replace(/\/+$/, '');
 }
 
 /**
@@ -31,7 +31,7 @@ async function analyzeComplaintWithAI({
 }) {
   const localSha256 = computeFileSha256(filePath);
   const aiServiceUrl = getAiServiceUrl();
-  const timeoutMs = Number(process.env.AI_SERVICE_TIMEOUT_MS || 20000);
+  const timeoutMs = Number(process.env.AI_SERVICE_TIMEOUT_MS || 45000);
   const requestComplaintId = complaintId || `REQ-${Date.now()}`;
 
   try {
@@ -40,7 +40,12 @@ async function analyzeComplaintWithAI({
     const blob = new Blob([fileBuffer], { type: mimeType || 'image/jpeg' });
 
     formData.append('complaint_id', requestComplaintId);
-    formData.append('description', userDescription);
+    formData.append(
+      'description',
+      userDescription && userDescription.trim()
+        ? userDescription.trim()
+        : 'Civic issue reported via photo'
+    );
     formData.append('latitude', String(latitude));
     formData.append('longitude', String(longitude));
     formData.append('timestamp', capturedAt);
@@ -60,8 +65,18 @@ async function analyzeComplaintWithAI({
     const priorityObj = data.priority || {};
     const verification = data.verification || {};
 
+    const imageCategory =
+      imageAnalysis.issue_category &&
+      imageAnalysis.issue_category !== 'Other Civic Issues'
+        ? imageAnalysis.issue_category
+        : null;
+    const textCategory =
+      complaintAnalysis.category &&
+      complaintAnalysis.category !== 'Other Civic Issues'
+        ? complaintAnalysis.category
+        : null;
     const rawCategory =
-      complaintAnalysis.category || imageAnalysis.issue_category || 'Other Civic Issues';
+      imageCategory || textCategory || complaintAnalysis.category || 'Other Civic Issues';
     const rawPriority = priorityObj.priority || complaintAnalysis.priority || 'MID';
 
     const flags = [];
@@ -82,9 +97,19 @@ async function analyzeComplaintWithAI({
         ? imageAnalysis.description
         : null;
 
+    let normalizedCategory = normalizeCategory(rawCategory);
+    if (normalizedCategory === 'other' || normalizedCategory === 'other_civic_issues') {
+      const inferredFromDesc = inferFallbackCategory(
+        `${imageDesc || ''} ${complaintAnalysis.summary || ''} ${userDescription || ''}`
+      );
+      if (inferredFromDesc !== 'other') {
+        normalizedCategory = inferredFromDesc;
+      }
+    }
+
     return {
       aiAvailable: Boolean(imageDesc),
-      category: normalizeCategory(rawCategory),
+      category: normalizedCategory,
       description:
         imageDesc ||
         userDescription ||

@@ -7,6 +7,39 @@ import {
   DuplicateMatch,
   GrievanceDraft,
 } from '../types/civic';
+import { apiFetch } from './apiConfig';
+
+export interface PhotoAnalysisResult {
+  authenticityStatus: 'REAL' | 'FAKE' | 'REVIEW_REQUIRED';
+  isReal: boolean;
+  authenticityReason: string;
+  aiAvailable: boolean;
+  category: ComplaintCategory;
+  title: string;
+  description: string;
+  priority: string;
+  department: string;
+  hasDuplicate: boolean;
+  duplicateReason?: string;
+}
+
+function mapApiCategoryToCitizen(raw?: string, fallbackText = ''): ComplaintCategory {
+  const c = String(raw || '').toLowerCase();
+  if (c.includes('road') || c.includes('pothole')) return 'Road and Infrastructure';
+  if (c.includes('garbage') || c.includes('sanitation') || c.includes('waste') || c.includes('trash')) return 'Sanitation';
+  if (c.includes('water') || c.includes('pipe') || c.includes('leak')) return 'Water Supply';
+  if (c.includes('electric') || c.includes('light') || c.includes('power') || c.includes('wire')) return 'Electricity';
+  if (c.includes('drain') || c.includes('flood') || c.includes('sewage')) return 'Drainage';
+  if (c.includes('safety') || c.includes('manhole') || c.includes('hazard')) return 'Public Safety';
+
+  const text = fallbackText.toLowerCase();
+  for (const rule of KEYWORD_CATEGORY_RULES) {
+    if (rule.keywords.some((kw) => text.includes(kw))) {
+      return rule.category;
+    }
+  }
+  return 'Other';
+}
 
 const KEYWORD_CATEGORY_RULES: { category: ComplaintCategory; keywords: string[] }[] = [
   {
@@ -135,6 +168,69 @@ function checkCompleteness(draft: GrievanceDraft): CompletenessCheckItem[] {
 }
 
 export const aiAnalysisService = {
+  async analyzePhoto(
+    photoUri: string,
+    latitude = 12.2958,
+    longitude = 76.6394,
+    description = ''
+  ): Promise<PhotoAnalysisResult> {
+    try {
+      const formData = new FormData();
+      if (photoUri.startsWith('blob:') || photoUri.startsWith('data:')) {
+        const blob = await (await fetch(photoUri)).blob();
+        formData.append('image', blob, 'complaint.jpg');
+      } else {
+        formData.append('image', {
+          uri: photoUri,
+          name: 'complaint.jpg',
+          type: 'image/jpeg',
+        } as any);
+      }
+      formData.append('latitude', String(latitude));
+      formData.append('longitude', String(longitude));
+      formData.append('description', description);
+      formData.append('captureSource', 'camera');
+
+      const res = await apiFetch<any>('/complaints/analyze', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const category = mapApiCategoryToCitizen(
+        res.category,
+        `${res.title || ''} ${res.description || ''}`
+      );
+      return {
+        authenticityStatus: res.authenticityStatus || 'REAL',
+        isReal: res.isReal !== false,
+        authenticityReason:
+          res.authenticityReason || 'Photo verified as authentic.',
+        aiAvailable: Boolean(res.aiAvailable),
+        category,
+        title: res.title || `${category} Issue`,
+        description: res.description || description,
+        priority: res.priority || 'medium',
+        department: res.department || CATEGORY_DEPARTMENT_MAP[category].department,
+        hasDuplicate: Boolean(res.duplicate && res.duplicate.decision !== 'create_new'),
+        duplicateReason: res.duplicate?.reason,
+      };
+    } catch {
+      return {
+        authenticityStatus: 'REVIEW_REQUIRED',
+        isReal: false,
+        authenticityReason:
+          'Backend/AI verification unavailable — ensure Backend (5000) & AI Service (5001) are running.',
+        aiAvailable: false,
+        category: 'Road and Infrastructure',
+        title: 'Road Infrastructure Issue',
+        description,
+        priority: 'medium',
+        department: CATEGORY_DEPARTMENT_MAP['Road and Infrastructure'].department,
+        hasDuplicate: false,
+      };
+    }
+  },
+
   async analyzeGrievance(
     draft: GrievanceDraft,
     existingComplaints: Complaint[]

@@ -16,6 +16,7 @@ router.use(authenticate);
 router.post('/', uploadImage.single('image'), complaintController.createComplaint);
 router.get('/my', complaintController.getMyComplaints);
 router.patch('/:idOrCode/confirm', complaintController.confirmComplaintReview);
+router.delete('/:idOrCode', complaintController.deleteComplaint);
 
 // Government Portal (Member 4) complaint/incident management endpoints
 router.get('/', requireRole(ROLES.OFFICER, ROLES.ADMIN), portalController.listPortalComplaints);
@@ -35,6 +36,14 @@ router.post(
   portalController.submitPortalEvidence
 );
 
-router.get('/:idOrCode', complaintController.getComplaintByCode);
+router.get('/:idOrCode', (req, res, next) => {
+  if (
+    ['officer', 'admin'].includes(req.user.role) &&
+    !String(req.params.idOrCode).toUpperCase().startsWith('CIV-')
+  ) {
+    return portalController.getPortalComplaintById(req, res, next);
+  }
+  return complaintController.getComplaintByCode(req, res, next);
+});
 
 module.exports = router;

@@ -15,8 +15,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import {
   Camera,
+  CheckCircle2,
   MapPin,
   RefreshCw,
+  ShieldAlert,
   Sparkles,
   X,
 } from 'lucide-react-native';
@@ -28,6 +30,7 @@ import { CivicModal } from '../../components/common/CivicModal';
 import { ScreenHeader } from '../../components/common/ScreenHeader';
 import { CivicInput } from '../../components/forms/CivicInput';
 import { useCivicStore } from '../../hooks/useCivicStore';
+import { aiAnalysisService, PhotoAnalysisResult } from '../../services/aiAnalysisService';
 import { fetchCurrentGpsLocation, GpsResult } from '../../services/locationService';
 
 interface SubmitGrievanceScreenProps {
@@ -46,6 +49,8 @@ export function SubmitGrievanceScreen({
   const [aiHelpVisible, setAiHelpVisible] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>('detecting');
   const [gpsCoords, setGpsCoords] = useState<string | null>(null);
+  const [photoChecking, setPhotoChecking] = useState(false);
+  const [photoCheck, setPhotoCheck] = useState<PhotoAnalysisResult | null>(null);
 
   const applyGpsResult = useCallback(
     (res: GpsResult) => {
@@ -55,6 +60,8 @@ export function SubmitGrievanceScreen({
           ...prev,
           location: res.location,
           ward: res.ward,
+          latitude: res.latitude,
+          longitude: res.longitude,
         }));
         setGpsStatus('locked');
       } else {
@@ -83,6 +90,35 @@ export function SubmitGrievanceScreen({
     return { steps, pct };
   }, [draft, gpsStatus]);
 
+  const runPhotoVerification = useCallback(
+    async (photoUri: string) => {
+      setPhotoChecking(true);
+      setValidationError(undefined);
+      try {
+        const [latStr, lngStr] = (gpsCoords || '12.2958, 76.6394').split(',');
+        const lat = parseFloat(latStr) || 12.2958;
+        const lng = parseFloat(lngStr) || 76.6394;
+        const res = await aiAnalysisService.analyzePhoto(
+          photoUri,
+          lat,
+          lng,
+          draft.description
+        );
+        setPhotoCheck(res);
+        if (res.aiAvailable && res.authenticityStatus !== 'FAKE') {
+          setDraft((prev) => ({
+            ...prev,
+            category: res.category,
+            description: res.description || prev.description,
+          }));
+        }
+      } finally {
+        setPhotoChecking(false);
+      }
+    },
+    [draft.description, gpsCoords, setDraft]
+  );
+
   const handleOpenCamera = async () => {
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -95,14 +131,22 @@ export function SubmitGrievanceScreen({
       }
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
-        quality: 0.75,
+        quality: 0.5,
         allowsEditing: false,
+        base64: true,
       });
       if (!result.canceled && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const uri = asset.uri;
+        const b64 = asset.base64
+          ? `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`
+          : undefined;
         setDraft((prev) => ({
           ...prev,
-          photos: [...prev.photos, result.assets[0].uri],
+          photos: [...prev.photos, uri],
+          photoBase64: b64 || prev.photoBase64,
         }));
+        void runPhotoVerification(uri);
       }
     } catch {
       Alert.alert(
@@ -113,10 +157,14 @@ export function SubmitGrievanceScreen({
   };
 
   const handleRemovePhoto = (index: number) => {
-    setDraft((prev) => ({
-      ...prev,
-      photos: prev.photos.filter((_, i) => i !== index),
-    }));
+    setDraft((prev) => {
+      const nextPhotos = prev.photos.filter((_, i) => i !== index);
+      if (nextPhotos.length === 0) setPhotoCheck(null);
+      return {
+        ...prev,
+        photos: nextPhotos,
+      };
+    });
   };
 
   const handleRefreshGps = () => {
@@ -125,9 +173,19 @@ export function SubmitGrievanceScreen({
   };
 
   const handleRunAnalysis = () => {
+    if (photoChecking) {
+      setValidationError('Please wait while AI verifies your uploaded photo...');
+      return;
+    }
+    if (photoCheck?.authenticityStatus === 'FAKE') {
+      setValidationError(
+        `Fake or manipulated image detected: ${photoCheck.authenticityReason}. Please upload a real photo.`
+      );
+      return;
+    }
     if (draft.description.trim().length < 10) {
       setValidationError(
-        'Please describe the civic issue in at least 10 characters so AI can classify and route it.'
+        'Please upload a photo or describe the civic issue in at least 10 characters.'
       );
       return;
     }
@@ -229,6 +287,37 @@ export function SubmitGrievanceScreen({
                   </View>
                 ))}
               </ScrollView>
+            ) : null}
+
+            {photoChecking ? (
+              <View style={styles.aiStatusBanner}>
+                <ActivityIndicator size="small" color={COLORS.onIceBlue} />
+                <Text style={styles.aiStatusText}>
+                  AI is verifying photo authenticity (Real vs Fake) & auto-filling details...
+                </Text>
+              </View>
+            ) : photoCheck && photoCheck.aiAvailable ? (
+              <View
+                style={[
+                  styles.aiStatusBanner,
+                  photoCheck.authenticityStatus === 'FAKE'
+                    ? styles.aiFakeBanner
+                    : styles.aiRealBanner,
+                ]}
+              >
+                {photoCheck.authenticityStatus === 'FAKE' ? (
+                  <ShieldAlert size={16} color="#FCA5A5" />
+                ) : (
+                  <CheckCircle2 size={16} color="#86EFAC" />
+                )}
+                <Text style={styles.aiStatusText}>
+                  {photoCheck.authenticityStatus === 'FAKE'
+                    ? `Fake / Non-Authentic Photo: ${photoCheck.authenticityReason}`
+                    : photoCheck.authenticityStatus === 'REVIEW_REQUIRED'
+                      ? `Needs Review • Auto-filled ${photoCheck.category} (${photoCheck.department}). Review & submit below.`
+                      : `Real Photo Verified • Auto-filled ${photoCheck.category} (${photoCheck.department}). Ready to submit!`}
+                </Text>
+              </View>
             ) : null}
           </CivicCard>
 
@@ -437,6 +526,38 @@ const styles = StyleSheet.create({
   thumbRow: {
     gap: SPACING.sm,
     paddingTop: SPACING.sm,
+  },
+  aiStatusBanner: {
+    marginTop: SPACING.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.md,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    width: '100%',
+  },
+  aiRealBanner: {
+    borderWidth: 1,
+    borderColor: 'rgba(134, 239, 172, 0.45)',
+    backgroundColor: 'rgba(22, 163, 74, 0.22)',
+  },
+  aiFakeBanner: {
+    borderWidth: 1,
+    borderColor: 'rgba(252, 165, 165, 0.5)',
+    backgroundColor: 'rgba(220, 38, 38, 0.25)',
+  },
+  aiReviewBanner: {
+    borderWidth: 1,
+    borderColor: 'rgba(253, 230, 138, 0.5)',
+    backgroundColor: 'rgba(202, 138, 4, 0.2)',
+  },
+  aiStatusText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#F8FAFC',
   },
   thumbWrap: {
     position: 'relative',

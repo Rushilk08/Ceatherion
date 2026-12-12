@@ -50,7 +50,15 @@ function mapCategoryToPortal(cat) {
   return 'Public Infrastructure';
 }
 
-function formatIncidentAsPortalComplaint(inc, linkedComplaints = [], history = []) {
+function toAbsoluteUrl(url, baseUrl = 'http://localhost:5000') {
+  if (!url || url === '/uploads/no-image.png') return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    return url;
+  }
+  return `${baseUrl}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+function formatIncidentAsPortalComplaint(inc, linkedComplaints = [], history = [], baseUrl = 'http://localhost:5000') {
   const isOverdue = Boolean(
     inc.is_overdue ||
       (inc.sla_due_at &&
@@ -83,7 +91,10 @@ function formatIncidentAsPortalComplaint(inc, linkedComplaints = [], history = [
     slaDays: Math.max(1, Math.round(slaHours / 24)),
     deadline: inc.sla_due_at || inc.created_at,
     resolvedAt: inc.resolved_at || undefined,
-    citizenPhotos: linkedComplaints.map((c) => c.image_url).filter(Boolean),
+    citizenPhotos: linkedComplaints
+      .map((c) => c.image_url)
+      .filter((u) => Boolean(u) && u !== '/uploads/no-image.png')
+      .map((u) => toAbsoluteUrl(u, baseUrl)),
     duplicateComplaintIds: linkedComplaints.map((c) => c.complaint_code),
     civicIssueId: inc.incident_code,
     isRecurring: linkedComplaints.length > 1,
@@ -93,8 +104,8 @@ function formatIncidentAsPortalComplaint(inc, linkedComplaints = [], history = [
       ? {
           id: `EV-${inc.incident_code}`,
           complaintId: inc.incident_code,
-          beforeImageUrl: linkedComplaints[0]?.image_url || '',
-          afterImageUrl: inc.resolution_image_url,
+          beforeImageUrl: toAbsoluteUrl(linkedComplaints[0]?.image_url || '', baseUrl),
+          afterImageUrl: toAbsoluteUrl(inc.resolution_image_url, baseUrl),
           resolutionDescription: inc.resolution_notes || 'Resolution evidence uploaded',
           completionDate: inc.resolved_at || inc.updated_at,
           submittedBy: inc.assigned_officer_name || 'Assigned Officer',
@@ -114,8 +125,9 @@ function formatIncidentAsPortalComplaint(inc, linkedComplaints = [], history = [
   };
 }
 
-async function listPortalComplaints(_req, res, next) {
+async function listPortalComplaints(req, res, next) {
   try {
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
     const incidents = await incidentModel.listIncidents({ limit: 100 });
     const formatted = await Promise.all(
       incidents.map(async (inc) => {
@@ -123,10 +135,27 @@ async function listPortalComplaints(_req, res, next) {
           complaintModel.listByIncidentId(inc.id),
           complaintModel.getStatusHistoryForIncident(inc.id),
         ]);
-        return formatIncidentAsPortalComplaint(inc, linked, history);
+        return formatIncidentAsPortalComplaint(inc, linked, history, baseUrl);
       })
     );
     return res.json(formatted);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function getPortalComplaintById(req, res, next) {
+  try {
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const inc = await incidentModel.findByIdOrCode(req.params.idOrCode);
+    if (!inc) {
+      return res.status(404).json({ error: 'Complaint/Incident not found' });
+    }
+    const [linked, history] = await Promise.all([
+      complaintModel.listByIncidentId(inc.id),
+      complaintModel.getStatusHistoryForIncident(inc.id),
+    ]);
+    return res.json(formatIncidentAsPortalComplaint(inc, linked, history, baseUrl));
   } catch (err) {
     return next(err);
   }
@@ -211,9 +240,9 @@ async function getPortalRecurringIssues(_req, res, next) {
           alertLevel: linked.length >= 3 ? 'Critical' : 'High',
           investigationStatus: inc.status === 'resolved' ? 'Completed' : 'Pending Review',
           aiPatternSummary: `${linked.length} citizen reports linked to ${inc.incident_code}.`,
-          previousBeforePhoto: linked[0]?.image_url || '',
-          previousAfterPhoto: inc.resolution_image_url || '',
-          newComplaintPhoto: linked[linked.length - 1]?.image_url || '',
+          previousBeforePhoto: toAbsoluteUrl(linked[0]?.image_url || ''),
+          previousAfterPhoto: toAbsoluteUrl(inc.resolution_image_url || ''),
+          newComplaintPhoto: toAbsoluteUrl(linked[linked.length - 1]?.image_url || ''),
           investigationNotes: [],
           escalatedToAuthority: inc.status === 'escalated',
         });
@@ -323,6 +352,27 @@ async function assignPortalComplaint(req, res, next) {
   }
 }
 
+async function notifyLinkedCitizens({ incident, title, message, type = 'complaint_update', client }) {
+  const linkedComplaints = await complaintModel.listByIncidentId(incident.id);
+  const notified = new Set();
+  for (const c of linkedComplaints) {
+    if (!notified.has(c.citizen_id)) {
+      notified.add(c.citizen_id);
+      await notificationModel.createNotification(
+        {
+          userId: c.citizen_id,
+          incidentId: incident.id,
+          complaintId: c.id,
+          type,
+          title,
+          message: message || `Your complaint ${c.complaint_code} (${incident.incident_code}) was updated.`,
+        },
+        client
+      );
+    }
+  }
+}
+
 async function updatePortalComplaintStatus(req, res, next) {
   try {
     const incident = await incidentModel.findByIdOrCode(req.params.idOrCode);
@@ -341,6 +391,10 @@ async function updatePortalComplaintStatus(req, res, next) {
       );
       if (nextStatus === INCIDENT_STATUS.RESOLVED) {
         await complaintModel.syncStatusForIncident(incident.id, COMPLAINT_STATUS.RESOLVED, client);
+      } else if (nextStatus === INCIDENT_STATUS.IN_PROGRESS) {
+        await complaintModel.syncStatusForIncident(incident.id, COMPLAINT_STATUS.IN_PROGRESS, client);
+      } else if (nextStatus === INCIDENT_STATUS.REJECTED) {
+        await complaintModel.syncStatusForIncident(incident.id, COMPLAINT_STATUS.REJECTED, client);
       }
       await complaintModel.addStatusHistory(
         {
@@ -352,6 +406,21 @@ async function updatePortalComplaintStatus(req, res, next) {
         },
         client
       );
+      const friendlyStatus = nextStatus.replace(/_/g, ' ');
+      await notifyLinkedCitizens({
+        incident,
+        type: nextStatus === INCIDENT_STATUS.RESOLVED ? 'work_completed' : 'complaint_update',
+        title:
+          nextStatus === INCIDENT_STATUS.RESOLVED
+            ? `Work Completed: ${incident.incident_code}`
+            : `${incident.incident_code} updated to ${friendlyStatus}`,
+        message:
+          req.body.notes ||
+          (nextStatus === INCIDENT_STATUS.RESOLVED
+            ? `Your reported issue (${incident.title}) has been resolved by the municipal team.`
+            : `Status of ${incident.incident_code} is now ${friendlyStatus}.`),
+        client,
+      });
       return nextInc;
     });
     return res.json({ ok: true, incident: updated });
@@ -366,27 +435,44 @@ async function submitPortalEvidence(req, res, next) {
     if (!incident) {
       return res.status(404).json({ error: 'Incident not found' });
     }
-    const { resolutionDescription, afterImageUrl } = req.body;
+    const { resolutionDescription, afterImageUrl, requiresCitizenConfirmation } = req.body;
+    const nextStatus =
+      requiresCitizenConfirmation === false
+        ? INCIDENT_STATUS.RESOLVED
+        : INCIDENT_STATUS.UNDER_REVIEW;
+
     const updated = await db.withTransaction(async (client) => {
       const nextInc = await incidentModel.updateStatus(
         {
           incidentId: incident.id,
-          status: INCIDENT_STATUS.UNDER_REVIEW,
+          status: nextStatus,
           resolutionNotes: resolutionDescription || 'Resolution evidence submitted',
           resolutionImageUrl: afterImageUrl || null,
         },
         client
       );
+      if (nextStatus === INCIDENT_STATUS.RESOLVED) {
+        await complaintModel.syncStatusForIncident(incident.id, COMPLAINT_STATUS.RESOLVED, client);
+      }
       await complaintModel.addStatusHistory(
         {
           incidentId: incident.id,
           actorId: req.user.id,
           fromStatus: incident.status,
-          toStatus: INCIDENT_STATUS.UNDER_REVIEW,
+          toStatus: nextStatus,
           note: resolutionDescription || 'Resolution evidence submitted',
         },
         client
       );
+      await notifyLinkedCitizens({
+        incident,
+        type: 'work_completed',
+        title: `Work Completed: ${incident.incident_code}`,
+        message:
+          resolutionDescription ||
+          `Field repair evidence has been uploaded for ${incident.incident_code} (${incident.title}).`,
+        client,
+      });
       return nextInc;
     });
     return res.json({ ok: true, incident: updated });
@@ -398,6 +484,7 @@ async function submitPortalEvidence(req, res, next) {
 module.exports = {
   formatIncidentAsPortalComplaint,
   listPortalComplaints,
+  getPortalComplaintById,
   listOverduePortalComplaints,
   getPortalDepartments,
   getPortalOfficers,

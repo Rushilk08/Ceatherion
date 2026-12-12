@@ -31,7 +31,7 @@ app.use(
   })
 );
 app.use(morgan(process.env.NODE_ENV === 'test' ? 'tiny' : 'dev'));
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Serve uploaded complaint and resolution evidence images

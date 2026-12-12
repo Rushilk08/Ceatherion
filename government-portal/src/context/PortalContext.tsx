@@ -13,6 +13,7 @@ import {
 } from '../types';
 import { portalService } from '../services/portalService';
 import { DEFAULT_SLA_CONFIG } from '../data/mockMysuruData';
+import { useAuth } from './AuthContext';
 
 interface PortalContextValue {
   complaints: Complaint[];
@@ -75,6 +76,7 @@ interface PortalContextValue {
 const PortalContext = createContext<PortalContextValue | undefined>(undefined);
 
 export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated, user } = useAuth();
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [officers, setOfficers] = useState<Officer[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -127,8 +129,15 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   useEffect(() => {
+    const demoFallbackEnabled =
+      import.meta.env.MODE === 'test' ||
+      import.meta.env.VITE_ENABLE_DEMO_FALLBACK !== 'false';
+    if (!demoFallbackEnabled && !isAuthenticated) {
+      setIsLoading(false);
+      return;
+    }
     refreshAll();
-  }, [refreshAll]);
+  }, [refreshAll, isAuthenticated, user?.id]);
 
   const assignComplaint = async (
     complaintId: string,

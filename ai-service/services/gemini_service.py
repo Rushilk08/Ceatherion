@@ -32,13 +32,21 @@ class GeminiService:
             )
 
         prompt = (
-            "Analyze this citizen complaint image for visible public infrastructure issues. "
-            "Describe only what can be seen; do not infer confirmed danger or injury. "
-            "Compare the image with the citizen's description and clearly state uncertainty. "
+            "Analyze this citizen complaint image for visible public infrastructure issues AND image authenticity. "
+            "Carefully check if this is a REAL camera photo of a genuine outdoor/public civic issue vs a FAKE image "
+            "(AI-generated image, CGI/illustration, cartoon/meme, stock photo with watermark, photo of a computer/phone screen "
+            "showing moire/bezels, or an unrelated indoor/selfie photo). "
+            "Set authenticity_risk to 'HIGH_RISK' if it appears AI-generated, synthetic, a screenshot of a screen, "
+            "watermarked stock photo, or completely unrelated to any civic issue; 'REVIEW_REQUIRED' if uncertain; "
+            "and 'LOW_RISK' only if it appears to be a genuine real-world photo of a civic issue. "
+            "Write description as a concise, useful report sentence based only on visible image details: "
+            "identify the issue and its visible condition or surroundings. Do not use generic text, copy the citizen "
+            "description, or infer facts that cannot be seen. Describe only what can be seen; do not infer confirmed "
+            "danger or injury. "
             "Return JSON with detected_objects (array of strings), visual_issue (string), "
-            "issue_category (approved category), description (string), severity_indicators "
-            "(array of strings), image_relevant (boolean), description_consistent (boolean), "
-            "authenticity_risk (LOW_RISK, REVIEW_REQUIRED, HIGH_RISK, or UNKNOWN), "
+            "issue_category (one of: 'Road Damage', 'Water Supply', 'Sanitation', 'Electricity', 'Other Civic Issues'), "
+            "description (string), severity_indicators (array of strings), image_relevant (boolean), "
+            "description_consistent (boolean), authenticity_risk (LOW_RISK, REVIEW_REQUIRED, HIGH_RISK, or UNKNOWN), "
             "needs_human_review (boolean), and limitations (array of strings). "
             f"Citizen description: {description}"
         )

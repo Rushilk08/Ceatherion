@@ -35,10 +35,12 @@ async def test_gemini_retries_503_before_accepting_primary_model(monkeypatch):
 
     delays = []
     calls = []
+    image_prompts = []
 
     class FakeModels:
         async def generate_content(self, *, model, **kwargs):
             calls.append(model)
+            image_prompts.append(kwargs["contents"][1])
             if len(calls) <= 2:
                 raise errors.ServerError(
                     code=503,
@@ -84,6 +86,9 @@ async def test_gemini_retries_503_before_accepting_primary_model(monkeypatch):
     result = await GeminiService().analyze_image(b"image-bytes", "Pothole")
 
     assert result.success is True
+    assert result.image_analysis.description == "Pothole on road"
+    assert "concise, useful report sentence based only on visible image details" in image_prompts[-1]
+    assert "Do not use generic text, copy the citizen description" in image_prompts[-1]
     assert calls == ["gemini-2.5-flash"] * 3
     assert delays == [2, 4]
 

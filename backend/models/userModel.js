@@ -12,6 +12,21 @@ async function findByEmail(email) {
   return rows[0] || null;
 }
 
+async function findByIdentifier(identifier) {
+  const clean = String(identifier || '').trim();
+  const digits = clean.replace(/\D/g, '');
+  const { rows } = await db.query(
+    `SELECT u.*, d.code AS department_code, d.name AS department_name
+     FROM users u
+     LEFT JOIN departments d ON u.department_id = d.id
+     WHERE LOWER(u.email) = LOWER($1)
+        OR ($2 <> '' AND regexp_replace(COALESCE(u.phone, ''), '\\D', '', 'g') LIKE '%' || $2)
+     LIMIT 1`,
+    [clean, digits.length >= 10 ? digits.slice(-10) : '']
+  );
+  return rows[0] || null;
+}
+
 async function findById(id) {
   const { rows } = await db.query(
     `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.preferred_language,
@@ -80,6 +95,7 @@ async function listDepartments() {
 
 module.exports = {
   findByEmail,
+  findByIdentifier,
   findById,
   createUser,
   listOfficers,

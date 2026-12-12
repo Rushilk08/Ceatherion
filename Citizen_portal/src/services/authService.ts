@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_CITIZEN_PROFILE } from '../constants/mockData';
 import { CitizenProfile } from '../types/civic';
+import { apiFetch, clearAuthToken, setAuthToken } from './apiConfig';
 import { STORAGE_KEYS } from './storageKeys';
 
 export interface AuthSession {
@@ -86,6 +87,42 @@ export const authService = {
       return { success: false, error: 'Password must be at least 6 characters.' };
     }
 
+    // Try live backend login first (supports both email and mobile number)
+    try {
+      const res = await apiFetch<{ token: string; user: any }>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ identifier: cleanId, email: cleanId, password }),
+      });
+      if (res.token && res.user) {
+        await setAuthToken(res.token);
+        const fullName = res.user.full_name || res.user.name || 'Citizen';
+        const profile: CitizenProfile = {
+          ...DEFAULT_CITIZEN_PROFILE,
+          id: res.user.id,
+          citizenId: res.user.badgeNumber || `CIV-${String(res.user.id).slice(0, 6).toUpperCase()}`,
+          fullName,
+          firstName: fullName.split(/\s+/)[0] || fullName,
+          email: res.user.email,
+          phone: res.user.phone || DEFAULT_CITIZEN_PROFILE.phone,
+        };
+        const session: AuthSession = {
+          isAuthenticated: true,
+          citizenId: profile.citizenId,
+          identifier: cleanId,
+          signedInAt: new Date().toISOString(),
+        };
+        await AsyncStorage.setItem(STORAGE_KEYS.AUTH_SESSION, JSON.stringify(session));
+        await AsyncStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(profile));
+        return { success: true, profile };
+      }
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.toLowerCase().includes('invalid') || msg.includes('required')) {
+        return { success: false, error: msg };
+      }
+      // Fall back to local demo accounts only when backend is unreachable
+    }
+
     const accounts = await getAccounts();
     const cleanDigits = cleanId.replace(/\D/g, '');
     const match = accounts.find((acc) => {
@@ -97,7 +134,11 @@ export const authService = {
       );
     });
 
-    const profile = match ? match.profile : await this.getProfile();
+    if (!match || match.password !== password) {
+      return { success: false, error: 'Invalid email/mobile or password.' };
+    }
+
+    const profile = match.profile;
     const session: AuthSession = {
       isAuthenticated: true,
       citizenId: profile.citizenId,
@@ -159,14 +200,42 @@ export const authService = {
     }
 
     const randomCode = Math.floor(1000 + Math.random() * 9000);
+    const resolvedEmail =
+      params.email.trim() || `${cleanName.toLowerCase().replace(/\s+/g, '.')}@civic.local`;
+
+    // Try registering on live backend (Supabase) first
+    let backendUserId: string | null = null;
+    try {
+      const res = await apiFetch<{ token: string; user: any }>('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: cleanName,
+          email: resolvedEmail,
+          phone: params.phone.trim(),
+          password: params.password,
+          role: 'citizen',
+        }),
+      });
+      if (res.token && res.user) {
+        await setAuthToken(res.token);
+        backendUserId = res.user.id;
+      }
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.toLowerCase().includes('already exists') || msg.toLowerCase().includes('required')) {
+        return { success: false, error: msg };
+      }
+      // Offline fallback continues to AsyncStorage
+    }
+
     const newProfile: CitizenProfile = {
       ...DEFAULT_CITIZEN_PROFILE,
-      id: `citizen-${Date.now()}`,
+      id: backendUserId || `citizen-${Date.now()}`,
       citizenId: `HN23-${randomCode}`,
       fullName: cleanName,
       firstName: cleanName.split(/\s+/)[0] || cleanName,
       phone: params.phone.trim(),
-      email: params.email.trim() || `${cleanName.toLowerCase().replace(/\s+/g, '.')}@civic.local`,
+      email: resolvedEmail,
       primaryAddress: params.address.trim() || 'Sector 14, Downtown',
       ward: params.ward.trim() || 'Downtown',
       savedAddresses: [
@@ -206,6 +275,7 @@ export const authService = {
   },
 
   async signOut(): Promise<void> {
+    await clearAuthToken();
     await AsyncStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
   },
 };

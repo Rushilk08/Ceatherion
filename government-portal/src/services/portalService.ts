@@ -29,6 +29,7 @@ export interface BackendSyncResult<T> {
 }
 
 const ENABLE_DEMO_FALLBACK =
+  import.meta.env.MODE === 'test' ||
   import.meta.env.VITE_ENABLE_DEMO_FALLBACK !== 'false';
 
 function cloneData<T>(value: T): T {
@@ -133,7 +134,18 @@ export const portalService = {
   async fetchNotifications(): Promise<BackendSyncResult<PortalNotification[]>> {
     try {
       const res = await apiClient.get('/notifications');
-      return { data: res.data, fromBackend: true };
+      const raw = Array.isArray(res.data) ? res.data : res.data?.notifications || [];
+      const mapped: PortalNotification[] = raw.map((n: any) => ({
+        id: n.id,
+        type: n.type || 'assignment',
+        title: n.title,
+        message: n.message,
+        timestamp: n.timestamp || n.created_at,
+        read: typeof n.read === 'boolean' ? n.read : Boolean(n.is_read),
+        relatedComplaintId: n.relatedComplaintId || n.incident_id,
+        targetRoles: n.targetRoles || ['officer'],
+      }));
+      return { data: mapped, fromBackend: true };
     } catch (err) {
       if (!ENABLE_DEMO_FALLBACK) throw err;
       return { data: cloneData(MOCK_NOTIFICATIONS), fromBackend: false };
