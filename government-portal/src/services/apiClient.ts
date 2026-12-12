@@ -1,7 +1,12 @@
 import axios from 'axios';
 
+const browserApiBaseUrl =
+  typeof window !== 'undefined'
+    ? `http://${window.location.hostname}:5000/api`
+    : 'http://localhost:5000/api';
+
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+  import.meta.env.VITE_API_BASE_URL || browserApiBaseUrl;
 
 export const TOKEN_STORAGE_KEY = 'civicpulse_auth_token';
 

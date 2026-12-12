@@ -4,15 +4,14 @@ import axios from 'axios';
 import { Globe, Landmark, Lock, Mail, ShieldCheck, UserCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LANGUAGE_OPTIONS, useLanguage } from '../context/LanguageContext';
-import { MOCK_USERS } from '../data/mockMysuruData';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState(MOCK_USERS[0].email);
-  const [password, setPassword] = useState('demo-officer-2026');
+  const [email, setEmail] = useState('officer.roads@civicai.local');
+  const [password, setPassword] = useState('CivicAI@2026');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
