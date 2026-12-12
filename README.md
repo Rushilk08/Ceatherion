@@ -36,10 +36,18 @@ Government Officer Portal (:5173) ─────────┘ (via Backend :5
 
 ## 1. Backend & Supabase Setup (`backend/`, port `5000`)
 
+**PowerShell:**
 ```powershell
 cd backend
 npm install
 Copy-Item .env.example .env
+```
+
+**Command Prompt (`cmd`):**
+```cmd
+cd backend
+npm install
+copy .env.example .env
 ```
 
 Edit `backend/.env`:
@@ -63,12 +71,22 @@ npm run dev
 
 ## 2. AI & Verification Service Setup (`ai-service/`, port `5001`)
 
+**PowerShell:**
 ```powershell
 cd ai-service
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 Copy-Item .env.example .env
+```
+
+**Command Prompt (`cmd`):**
+```cmd
+cd ai-service
+py -m venv .venv
+.\.venv\Scripts\activate.bat
+pip install -r requirements.txt
+copy .env.example .env
 ```
 
 Edit `ai-service/.env` and add your Gemini API key:
@@ -134,17 +152,27 @@ Open `http://localhost:8081`.
 ### Option B: Run on Physical Phone (Expo Go)
 1. Connect your laptop and phone to the **same Wi-Fi / Mobile Hotspot**.
 2. Find your laptop's Wi-Fi IPv4 address:
-   ```powershell
-   Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -eq "Wi-Fi" } | Select-Object IPAddress
-   ```
+   - **PowerShell:**
+     ```powershell
+     Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -eq "Wi-Fi" } | Select-Object IPAddress
+     ```
+   - **Command Prompt (`cmd`):**
+     ```cmd
+     ipconfig | findstr /i "IPv4"
+     ```
 3. Set `Citizen_portal/.env` to your laptop's IP:
    ```env
    EXPO_PUBLIC_API_BASE_URL=http://<YOUR_LAPTOP_WIFI_IP>:5000/api
    ```
-4. Allow port `5000` through Windows Firewall (run once, click **Yes** on the Admin prompt):
-   ```powershell
-   Start-Process powershell -Verb RunAs -ArgumentList '-Command', 'New-NetFirewallRule -DisplayName "CivicAI Backend 5000" -Direction Inbound -Protocol TCP -LocalPort 5000 -Action Allow'
-   ```
+4. Allow port `5000` through Windows Firewall (run once):
+   - **PowerShell:** (click **Yes** on the Admin prompt)
+     ```powershell
+     Start-Process powershell -Verb RunAs -ArgumentList '-Command', 'New-NetFirewallRule -DisplayName "CivicAI Backend 5000" -Direction Inbound -Protocol TCP -LocalPort 5000 -Action Allow'
+     ```
+   - **Command Prompt (`cmd` — Run as Administrator):**
+     ```cmd
+     netsh advfirewall firewall add rule name="CivicAI Backend 5000" dir=in action=allow protocol=TCP localport=5000
+     ```
 5. Verify on your phone's browser that `http://<YOUR_LAPTOP_WIFI_IP>:5000/api/health` returns `{"status":"ok"}`.
 6. Start Expo in LAN mode and scan the QR code with **Expo Go**:
    ```powershell
@@ -155,13 +183,22 @@ Open `http://localhost:8081`.
 
 ---
 
-## Launch All 4 Services at Once (PowerShell)
+## Launch All 4 Services at Once
 
+**PowerShell:**
 ```powershell
 Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd ai-service; .\.venv\Scripts\uvicorn.exe main:app --host 0.0.0.0 --port 5001"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd backend; npm run dev"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd government-portal; npm run dev"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd Citizen_portal; npx expo start --lan"
+```
+
+**Command Prompt (`cmd`):**
+```cmd
+start cmd /k "cd ai-service && .\.venv\Scripts\uvicorn.exe main:app --host 0.0.0.0 --port 5001"
+start cmd /k "cd backend && npm run dev"
+start cmd /k "cd government-portal && npm run dev"
+start cmd /k "cd Citizen_portal && npx expo start --lan"
 ```
 
 ---
