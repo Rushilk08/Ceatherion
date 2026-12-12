@@ -1,41 +1,174 @@
-# CivicAI – Citizen Mobile Application
+# CivicAI — AI-Powered Public Grievance & Governance Platform
 
-A React Native (Expo + TypeScript) mobile application for reporting civic grievances, running explainable AI pre-submission triage, tracking complaint timelines, and managing municipal alerts.
+CivicAI is a four-module digital governance platform connecting citizens, AI verification, a central REST/Supabase backend, and a municipal officer portal.
 
-## Tech Stack
+---
 
-- **React Native & Expo** (SDK 58) with **TypeScript**
-- **React Navigation** (`@react-navigation/native-stack`, `@react-navigation/bottom-tabs`)
-- **React Native Reanimated** (`react-native-reanimated`)
-- **Lucide React Native** (`lucide-react-native`)
-- **AsyncStorage** (`@react-native-async-storage/async-storage`) for local persistence
-- **Expo Image Picker** (`expo-image-picker`) for camera and photo gallery evidence
-- **Expo Font** (`Archivo`, `Lato`, `Spline Sans Mono`)
+## Architecture & Ports
 
-## Implemented Screens
+| Module | Owner | Stack | Port |
+| --- | --- | --- | --- |
+| `Citizen_portal/` | Member 1 | React Native, Expo (SDK 58), TypeScript | `8081` (Web / Expo Go) |
+| `ai-service/` | Member 2 | Python, FastAPI, Gemini Vision, Pillow, ImageHash | `5001` |
+| `backend/` | Member 3 | Node.js, Express.js, Supabase PostgreSQL, JWT | `5000` |
+| `government-portal/` | Member 4 | React, TypeScript, Vite, Tailwind CSS, Leaflet, Recharts | `5173` |
 
-1. **Welcome Screen** (`src/app/welcome/WelcomeScreen.tsx`) — Light cyan (`#CAF0FB`) onboarding screen with CivicAI brand header, 3-step indicator, citizen illustration, and Get Started navigation.
-2. **Login, OTP & Registration** (`src/app/login/LoginScreen.tsx`, `OtpLoginScreen.tsx`, `RegisterScreen.tsx`) — Mock authentication with field validation, password visibility toggle, OTP verification (`482910`), and new citizen account creation.
-3. **Citizen Home Dashboard** (`src/app/home/HomeScreen.tsx`) — Personalized greeting, dynamic impact card, resolved/pending stats, quick actions, municipal announcement strip, and recent complaints.
-4. **Submit Grievance** (`src/app/grievance/SubmitGrievanceScreen.tsx`) — Step progress bar, camera & gallery photo evidence capture, 7 category chips, description validation, and ward/location selector.
-5. **AI Complaint Analysis** (`src/app/ai-analysis/AIAnalysisScreen.tsx`) — Explainable triage summary, suggested department with reasoning, duplicate complaint check, completeness checks, routing readiness, manual category override, and local submission confirmation (without priority/urgency/severity scoring).
-6. **My Complaints** (`src/app/complaints/MyComplaintsScreen.tsx`) — Search, status filter chips (`All`, `Submitted`, `Under Review`, `In Progress`, `Resolved`, `Rejected`), summary metrics, and full progress timeline & rating modal.
-7. **Notifications** (`src/app/notifications/NotificationsScreen.tsx`) — Filter tabs (`All`, `Complaint Updates`, `Official Alerts`), read/unread indicators, mark-all-read, and deep link to linked complaints.
-8. **Citizen Profile** (`src/app/profile/ProfileScreen.tsx`) — Editable personal details & avatar, saved addresses, language preferences, accessibility toggles, privacy settings, FAQs, and sign out.
-
-## Setup & Execution
-
-```bash
-# 1. Install dependencies
-npm install
-
-# 2. Typecheck
-npx tsc --noEmit
-
-# 3. Start Expo development server
-npx expo start
+```text
+Citizen App (Phone / Web :8081) ──▶ Backend REST API (:5000) ──▶ Supabase PostgreSQL
+                                           │      ▲
+                                           ▼      │
+                                    AI Service (:5001, Gemini Vision)
+                                           ▲
+Government Officer Portal (:5173) ─────────┘ (via Backend :5000)
 ```
 
-Open with **Expo Go** on Android/iOS, or press `a` (Android emulator) / `i` (iOS simulator).
+---
 
-> **Prototype Note:** Authentication, AI triage (`src/services/aiAnalysisService.ts`), and grievance routing operate in local prototype mode using AsyncStorage and do not transmit complaints to a live municipal server.
+## Prerequisites
+
+- **Node.js** `v20+` (tested on `v24.11.1`) and **npm**
+- **Python** `3.11+` (`py` launcher on Windows)
+- **Supabase** PostgreSQL project (Connection String URI, Session Pooler port `5432`)
+- **Google Gemini API Key** (for live image analysis & Real-vs-Fake verification)
+- **Expo Go** app on Android/iOS (for testing on a physical phone)
+
+---
+
+## 1. Backend & Supabase Setup (`backend/`, port `5000`)
+
+```powershell
+cd backend
+npm install
+Copy-Item .env.example .env
+```
+
+Edit `backend/.env`:
+```env
+PORT=5000
+DATABASE_URL=postgresql://postgres.<PROJECT_REF>:<DB_PASSWORD>@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres
+JWT_SECRET=your_strong_secret_here
+AI_SERVICE_URL=http://127.0.0.1:5001
+AI_SERVICE_TIMEOUT_MS=45000
+```
+
+Initialize tables, departments, and demo accounts in Supabase, then start the server:
+```powershell
+npm run db:init
+npm run dev
+```
+
+- Health check: `http://localhost:5000/api/health`
+
+---
+
+## 2. AI & Verification Service Setup (`ai-service/`, port `5001`)
+
+```powershell
+cd ai-service
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+Edit `ai-service/.env` and add your Gemini API key:
+```env
+PORT=5001
+GEMINI_API_KEY=your_gemini_api_key_here
+MAIN_BACKEND_URL=http://localhost:5000
+```
+
+Start the AI service:
+```powershell
+.\.venv\Scripts\uvicorn.exe main:app --host 0.0.0.0 --port 5001
+```
+
+- Swagger Docs: `http://localhost:5001/docs`
+- Health check: `http://localhost:5001/api/ai/health` (confirm `"gemini": "CONFIGURED"`)
+
+---
+
+## 3. Government Officer Portal Website (`government-portal/`, port `5173`)
+
+```powershell
+cd government-portal
+npm install
+```
+
+Create `government-portal/.env`:
+```env
+VITE_API_BASE_URL=http://localhost:5000/api
+VITE_ENABLE_DEMO_FALLBACK=false
+```
+
+Start the portal:
+```powershell
+npm run dev
+```
+
+- Open in browser: `http://localhost:5173`
+- **Seeded Officer Login:** `officer.roads@civicai.local` / `CivicAI@2026`
+- **Seeded Admin Login:** `admin@civicai.local` / `CivicAI@2026`
+
+---
+
+## 4. Citizen App — Web & Mobile Phone (`Citizen_portal/`, port `8081`)
+
+```powershell
+cd Citizen_portal
+npm install
+npx expo install react-dom react-native-web
+```
+
+### Option A: Run on Laptop Web Browser
+Create `Citizen_portal/.env`:
+```env
+EXPO_PUBLIC_API_BASE_URL=http://localhost:5000/api
+```
+Start Expo Web:
+```powershell
+npx expo start --web
+```
+Open `http://localhost:8081`.
+
+### Option B: Run on Physical Phone (Expo Go)
+1. Connect your laptop and phone to the **same Wi-Fi / Mobile Hotspot**.
+2. Find your laptop's Wi-Fi IPv4 address:
+   ```powershell
+   Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -eq "Wi-Fi" } | Select-Object IPAddress
+   ```
+3. Set `Citizen_portal/.env` to your laptop's IP:
+   ```env
+   EXPO_PUBLIC_API_BASE_URL=http://<YOUR_LAPTOP_WIFI_IP>:5000/api
+   ```
+4. Allow port `5000` through Windows Firewall (run once, click **Yes** on the Admin prompt):
+   ```powershell
+   Start-Process powershell -Verb RunAs -ArgumentList '-Command', 'New-NetFirewallRule -DisplayName "CivicAI Backend 5000" -Direction Inbound -Protocol TCP -LocalPort 5000 -Action Allow'
+   ```
+5. Verify on your phone's browser that `http://<YOUR_LAPTOP_WIFI_IP>:5000/api/health` returns `{"status":"ok"}`.
+6. Start Expo in LAN mode and scan the QR code with **Expo Go**:
+   ```powershell
+   npx expo start --lan --clear
+   ```
+
+- **Seeded Citizen Login:** `citizen@civicai.local` / `CivicAI@2026` (or register a new citizen account in the app).
+
+---
+
+## Launch All 4 Services at Once (PowerShell)
+
+```powershell
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd ai-service; .\.venv\Scripts\uvicorn.exe main:app --host 0.0.0.0 --port 5001"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd backend; npm run dev"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd government-portal; npm run dev"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd Citizen_portal; npx expo start --lan"
+```
+
+---
+
+## Running Tests
+
+- **Backend:** `cd backend && npm test`
+- **AI Service:** `cd ai-service && .\.venv\Scripts\python.exe -m pytest`
+- **Government Portal:** `cd government-portal && npm test`
+- **Citizen Portal Typecheck:** `cd Citizen_portal && npx tsc --noEmit`
