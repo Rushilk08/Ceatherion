@@ -129,15 +129,12 @@ async function listPortalComplaints(req, res, next) {
   try {
     const baseUrl = `${req.protocol}://${req.get('host')}`;
     const incidents = await incidentModel.listIncidents({ limit: 100 });
-    const formatted = await Promise.all(
-      incidents.map(async (inc) => {
-        const [linked, history] = await Promise.all([
-          complaintModel.listByIncidentId(inc.id),
-          complaintModel.getStatusHistoryForIncident(inc.id),
-        ]);
-        return formatIncidentAsPortalComplaint(inc, linked, history, baseUrl);
-      })
-    );
+    const formatted = [];
+    for (const inc of incidents) {
+      const linked = await complaintModel.listByIncidentId(inc.id);
+      const history = await complaintModel.getStatusHistoryForIncident(inc.id);
+      formatted.push(formatIncidentAsPortalComplaint(inc, linked, history, baseUrl));
+    }
     return res.json(formatted);
   } catch (err) {
     return next(err);

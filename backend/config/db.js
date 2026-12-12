@@ -6,6 +6,9 @@ const pool = connectionString
   ? new Pool({
       connectionString,
       ssl: { rejectUnauthorized: false },
+      max: 5,
+      idleTimeoutMillis: 15000,
+      connectionTimeoutMillis: 10000,
     })
   : null;
 
